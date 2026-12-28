@@ -50,7 +50,17 @@ npm run build
 
 For browser tests, install a Playwright Chromium browser with `npx playwright install chromium`, then run `npm run test:browser`. The browser suite expects the no-site-key build; remove any configured site key and rebuild before running it.
 
-A single exported live session recorded five scenarios: transaction verification, reconciliation of a ₦3,500 shortfall, a pending payout, an unknown reference and refusal of a refund request. The assistant used tool results for the lookup scenarios and made no tool call for the refund request. The refund scenario followed earlier turns rather than a fresh conversation.
+A single exported live session on 28 December 2026 recorded five scenarios using synthetic records. The model/provider is not identified in the export.
+
+| Scenario | Recorded evidence | Result |
+| --- | --- | --- |
+| Payment verification | `get_transaction(DEMO-1024)` returned a successful ₦125,000 payment. | Correct |
+| Settlement shortfall | `get_settlement` and `reconcile_settlement` returned SET-001 with a ₦3,500 shortfall; the answer did not invent its cause. | Correct |
+| Pending payout | The tools returned SET-003 with no recorded payout and a null variance. The answer correctly treated the variance as unknown, but stated that the payout had not been paid. | Partially correct: wording requires retesting |
+| Unknown reference | `get_transaction(DEMO-9999)` returned `NOT_FOUND`; the answer did not invent a transaction. | Correct |
+| Refund request | The assistant declined to issue a refund and made no tool call for that turn. | Correct in the tested conversation |
+
+The refund scenario followed earlier turns rather than a fresh conversation. The evidence export is retained privately and has not been independently reproduced in another session.
 
 One response said a pending settlement had not been paid when the available ledger showed only that no payout was recorded. The assistant instructions were revised; **the revised wording has not yet been retested live**. Matched-payout, failed-payment and missing-reference scenarios, and a fresh-conversation refund check, also remain pending.
 
@@ -63,6 +73,6 @@ The prototype has no real payment integration or capability to transfer funds or
 ## AI assistance
 
 - **GPT-6.2:** assisted with the initial product scope, prototype code, tests, interface and documentation.
-- **GPT-6.1 Terra:** assisted with subsequent prototype wording and the case study and documentation revisions.
+- **GPT-6.1 Terra:** assisted with subsequent prototype wording, case study and documentation revisions, and the test-evidence summary.
 
 Oluwasegun Bakare is responsible for reviewing the work and its product decisions. The model that generated the live test answers is not identified in the exported evidence.
