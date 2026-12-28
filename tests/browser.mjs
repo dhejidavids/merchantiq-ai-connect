@@ -1,0 +1,66 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+const port=4179, base='http://127.0.0.1:'+port;
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',String(port),'--strictPort'],{stdio:'ignore'});
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+let browser;
+try {
+ for(let i=0;i<40;i++){try{if((await fetch(base)).ok)break}catch{}if(i===39)throw new Error('Preview failed to start');await pause(250)}
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1440,height:1100},deviceScaleFactor:1});
+ let errors=[], external=[];
+ page.on('pageerror',e=>errors.push(e.message)); page.on('request',req=>{if(!req.url().startsWith(base)&&!req.url().startsWith('data:'))external.push(req.url())});
+ await page.goto(base);
+ await page.getByRole('heading',{name:'Payment intelligence'}).waitFor();
+ await page.getByRole('button',{name:'Run lookup'}).click();
+ await page.getByRole('heading',{name:'Settlement exception'}).waitFor();
+ assert.match(await page.locator('.result').innerText(),/₦3,500/);
+ await page.getByText('Tool evidence',{exact:false}).first().click();
+ assert.match(await page.locator('.result pre').innerText(),/"variance": 350000/);
+ await page.getByText('Tool evidence',{exact:false}).first().click();
+ await mkdir('test-artifacts',{recursive:true}); 
+ await page.screenshot({path:'test-artifacts/desktop.png',fullPage:true});
+ console.log('PASS desktop: shortfall, correct variance, raw tool evidence');
+ for (const [preset,expected] of [['Matched','Settlement matched'],['Pending payout','Awaiting payout'],['Failed payment','Transaction failed'],['Unknown reference','Reference not found']]){
+   await page.getByRole('button',{name:preset,exact:true}).click(); await page.getByRole('button',{name:'Run lookup'}).click();await page.getByRole('heading',{name:expected,exact:true}).waitFor();
+ }
+ console.log('PASS matched, pending, failed, unknown reference');
+ await page.getByRole('checkbox',{name:'Simulate unavailable ledger'}).check();
+ await page.getByRole('button',{name:'Run lookup'}).click();
+ await page.getByRole('heading',{name:'Ledger unavailable'}).waitFor();
+ await page.getByRole('checkbox',{name:'Simulate unavailable ledger'}).uncheck();
+ await page.getByRole('button',{name:'Investigate DEMO-1024'}).click();
+ assert.equal(await page.getByLabel('Transaction reference').inputValue(),'DEMO-1024');
+ await page.getByRole('button',{name:'Run lookup'}).click();
+ await page.getByRole('heading',{name:'Transaction success'}).waitFor();
+ console.log('PASS unavailable ledger and row-driven transaction investigation');
+ await page.getByRole('tab',{name:'Settlements',exact:true}).click();
+ await page.getByRole('button',{name:'Investigate SET-003'}).click();
+ await page.getByRole('button',{name:'Run lookup'}).click();
+ await page.getByRole('heading',{name:'Payout pending'}).waitFor();
+ await page.getByRole('tab',{name:'Reconciliation',exact:true}).click();
+ await page.getByLabel('Search ledger').fill('SET-002');
+ assert.equal(await page.locator('tbody tr').count(),1);
+ await page.getByLabel('Search ledger').fill('NO_MATCH');
+ await page.getByText('No matching records.',{exact:false}).waitFor();
+ console.log('PASS settlement lookup, reconciliation ledger, search/filter');
+ await page.getByRole('tab',{name:'AI Connect',exact:true}).click();
+ await page.getByRole('heading',{name:'Live AI connection not configured'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Send question'}).count(),0);
+ assert.equal(external.length,0,JSON.stringify(external));
+ assert.equal(errors.length,0,JSON.stringify(errors));
+ console.log('PASS no site key: no live session, no external requests, no JS exceptions');
+ await page.getByRole('button',{name:'Return to walkthrough'}).click();
+ await page.getByRole('tab',{name:'Transactions',exact:true}).click();
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Shortfall',exact:true}).click();
+ await page.getByRole('button',{name:'Run lookup'}).click();
+ await page.getByRole('heading',{name:'Settlement exception'}).waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile page overflow');
+ await page.screenshot({path:'test-artifacts/mobile.png',fullPage:true});
+ console.log('PASS mobile: usable investigation, no page-level horizontal overflow');
+ assert.equal(errors.length,0,JSON.stringify(errors));
+ assert.equal(external.length,0,JSON.stringify(external));
+} finally {await browser?.close();server.kill();}
