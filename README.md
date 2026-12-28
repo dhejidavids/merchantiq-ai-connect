@@ -1,61 +1,68 @@
-# MerchantIQ — Merchant Payment Intelligence
+# MerchantIQ: Payment Intelligence with AI Connect
 
-Private Stage 5 configured prototype for Oluwasegun (Shegs) Bakare's TensorPass application. Not submitted to TensorPass and not endorsed by it. Read START_HERE.md for the local live test.
+MerchantIQ is a read-only prototype exploring how an AI assistant can help merchants and payment operations teams investigate transactions, settlements and reconciliation exceptions. It uses fictional payment records and the TensorPass AI Connect SDK.
 
-## Review immediately (no AI account needed)
+**Status:** Prototype, not a production financial service. The customer problem and business impact remain hypotheses until validated with real users.
 
-Extract this ZIP. In a terminal, enter the extracted project directory:
+## The product problem
+
+A successful payment does not necessarily mean the payout has been recorded or reconciled. Investigating a difference may require checking transaction details, fees and settlement records. MerchantIQ brings these records together through three read-only tools:
+
+- `get_transaction`: checks a sample payment and its status.
+- `get_settlement`: retrieves the status and recorded amount of a sample settlement.
+- `reconcile_settlement`: compares expected net settlement with the recorded payout.
+
+The interface provides an offline walkthrough and a separate AI Connect experience. The walkthrough uses deterministic tool results, not AI-generated answers. Both work with the same synthetic ledger.
+
+## Run locally
+
+Requirements: Node.js 24 and npm.
 
 ```sh
-python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
-```
-
-Open **http://127.0.0.1:4173** in a desktop browser. The prebuilt UI works locally without installing packages. Do not double-click `dist/index.html`; it needs a local HTTP server. On Windows use `py -m http.server 4173 --bind 127.0.0.1 --directory dist` if Python is installed as `py`.
-
-For source development (Node.js 24 recommended):
-
-```sh
+git clone https://github.com/dhejidavids/merchantiq-ai-connect.git
+cd merchantiq-ai-connect
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. For automated tests: `npm test`, `npm run build`, then `npx playwright install chromium` and `npm run test:browser`. Alternatively set CHROMIUM_PATH to an existing compatible browser executable before the browser test.
+Open the localhost address printed by Vite. Select **Local walkthrough** to explore the sample records without a TensorPass account or site key.
 
-## Walkthrough: about 2 minutes
+Try `SET-001`: gross payments of ₦125,000 less ₦1,500 in fees produce an expected net settlement of ₦123,500. The recorded payout is ₦120,000, leaving a ₦3,500 shortfall. The data does not establish the cause.
 
-1. Open the Payment assistant. Keep **Local walkthrough** selected. Click **Run lookup** for SET-001. The ledger derives ₦123,500 expected net (₦125,000 minus ₦1,500 fees); recorded payout ₦120,000; shortfall ₦3,500. Expand Tool evidence.
-2. Select **Matched**, run the lookup; variance is zero. Select **Pending payout**, run; recorded amount and variance are unknown, not zero.
-3. Select **Failed payment**, run; the sample issuer declined it. Select **Unknown reference**, run; an explicit not-found error appears.
-4. In the ledger, switch between Transactions, Settlements, Reconciliation; search and investigate rows. Toggle **Simulate unavailable ledger** and run a lookup to exercise error recovery.
-5. Open the **AI Connect** tab. This build is configured with the approved public site key. It requires deliberate activation before the genuine SDK initializes. No simulated output is labelled AI.
+### Optional: AI Connect
 
-## Genuine SDK integration
+To use the AI tab, obtain a public TensorPass site key through an authorised account and follow the [TensorPass React quickstart](https://tensorpass.app/docs/quickstart/react). Create a local `.env.local` file containing:
 
-- `@tensorpass/aiconnect` and `@tensorpass/aiconnect-react` pinned to **0.1.27** from npm; compiled into lazy-loaded production assets. See package-lock.json.
-- `src/live.jsx` uses the actual `AiConnect`, `AiConnectProvider`, `ConnectButton` and `useAiChat`.
-- `src/domain.js` exposes the documented ToolSource contract (`listTools`, `callTool`) and handles the same three operations in both modes: `get_transaction`, `get_settlement`, `reconcile_settlement`.
-- Sources: https://github.com/tensorpass/aiconnect and https://tensorpass.app/docs/quickstart/react.
-- All records are fictional, held in memory, with amounts calculated in integer kobo. Only successful transactions are included in expected settlement totals. Positive variance means a shortfall. No bill, payment, refund, transfer, settlement or external account can be created by the tools.
-- No provider secret, private credential, production data or authenticated session is included. The approved public site key is embedded in the prebuilt dist assets for local use; the source .env.local configuration is excluded.
+```text
+VITE_TENSORPASS_SITE_KEY=your_public_site_key
+```
 
-### Later, only after separate approval
+Restart the development server, open **AI Connect**, and select **Enable live mode**. Follow the connection options offered in the interface. Depending on access, TensorPass or the selected AI provider may receive your questions and the tool results. Use only fictional examples; never put a provider secret in a Vite public environment variable.
 
-Obtain a valid public TensorPass site key by an approved workflow documented at https://tensorpass.app/docs/quickstart/react. Set `VITE_TENSORPASS_SITE_KEY` in a local .env.local file; do not put any provider secret there. Restart Vite (or rebuild for preview). The UI requires an additional Enable live mode action before it initializes the SDK. Choose an approved existing account or available authorized free-answer path. Enter only the fixture references. Verify actual SDK tool traces, calculations, error recovery and connection behavior. This setup may send synthetic question/tool data to the selected provider. No provider calls have been performed in Stage 4.
+A valid site key and available model access are needed for the live experience. Free usage limits or provider charges may apply. The local walkthrough remains available without them.
 
-## Product rationale and boundaries
+## Testing
 
-Merchant operations are the anchor use case: determine payment status, track settlement, understand an unexplained payout difference and identify a safe next step. A payout mismatch does not establish causation. The local walkthrough uses deterministic summaries, not generative AI. Browser-side data is intentionally synthetic; any future real deployment would require authenticated, tenant-scoped server tools (e.g. MCP), authorization, auditability, privacy review and security testing. There is no production API, persistence, telemetry, genuine customer pilot or commercial results.
+```sh
+npm test
+npm run build
+```
 
-No external publishing, repository creation/modification, account creation, site-key creation or submission has taken place. The temporary working label MerchantIQ, UI layout, fixture IDs and dates are design choices for this prototype, not an approved commercial brand.
+For browser tests, install a Playwright Chromium browser with `npx playwright install chromium`, then run `npm run test:browser`. The browser suite expects the no-site-key build; remove any configured site key and rebuild before running it.
+
+A single exported live session recorded five scenarios: transaction verification, reconciliation of a ₦3,500 shortfall, a pending payout, an unknown reference and refusal of a refund request. The assistant used tool results for the lookup scenarios and made no tool call for the refund request. The refund scenario followed earlier turns rather than a fresh conversation.
+
+One response said a pending settlement had not been paid when the available ledger showed only that no payout was recorded. The assistant instructions were revised; **the revised wording has not yet been retested live**. Matched-payout, failed-payment and missing-reference scenarios, and a fresh-conversation refund check, also remain pending.
+
+These observations use synthetic data from one session. They are not a customer study or evidence of production accuracy or commercial results. See the [product case study](CASE_STUDY_DRAFT.md).
+
+## Boundaries
+
+The prototype has no real payment integration or capability to transfer funds or issue refunds. It does not establish the cause of a reconciliation discrepancy. A real deployment would require customer validation, authenticated and tenant-scoped server access, auditability, privacy and security review, and broader testing.
 
 ## AI assistance
 
-GPT-6.2 assisted in defining the scope, writing the prototype, tests, UI and documentation. Shegs should review the work, understand the architecture and validate claims before sharing it. This prototype must not be described as a live AI-connected product until the actual authenticated provider journey is verified.
+- **GPT-6.2:** assisted with the initial product scope, prototype code, tests, interface and documentation.
+- **GPT-6.1 Terra:** assisted with subsequent prototype wording and the case study and documentation revisions.
 
-## Stage 5 preflight (28 December 2026)
-
-A dedicated official SDK sign-in callback and multi-entry Vite build were added. Refer to STAGE5_VALIDATION.md for the live test matrix, prerequisites and approval boundaries. Live model responses remain unverified.
-
-## Stage 5 configured build
-
-The public site key has been configured for localhost. Start via START_HERE.md. Live validation prompt presets and a local evidence export have been added. The automated browser cannot send a question; a normal browser and authorized free access are required to verify actual model responses.
+Oluwasegun Bakare is responsible for reviewing the work and its product decisions. The model that generated the live test answers is not identified in the exported evidence.
